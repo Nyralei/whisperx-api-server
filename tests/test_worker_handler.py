@@ -695,6 +695,39 @@ def test_handoff_delay_exponentially_backoffs_and_caps(monkeypatch):
     ]
 
 
+async def test_finished_job_cuts_handoff_delay_short(harness, monkeypatch):
+    topic = harness.ctx.config.kafka.request_topic
+    tp = _TP(topic, 0)
+    consumer = FakeConsumer(
+        [
+            {tp: [_job_msg("A", offset=10)]},
+            {tp: [_job_msg("B", offset=11, handoff_hops=5)]},
+            {tp: [_job_msg("C", offset=12)]},
+        ],
+        topic=topic,
+        partitions={0, 1, 2},
+        owned={0},
+    )
+    shutdown_event = asyncio.Event()
+    handled: list[str] = []
+
+    async def _handle(event, ctx):
+        handled.append(event["job_id"])
+        if event["job_id"] == "C":
+            shutdown_event.set()
+        await asyncio.sleep(0.05)
+
+    monkeypatch.setattr(handler, "handle_message", _handle)
+    await asyncio.wait_for(
+        handler.consume_loop(consumer, harness.ctx, shutdown_event, [False]),
+        timeout=5,
+    )
+
+    assert handled == ["A", "C"]
+    relayed = [s for s in harness.producer.sends if s.topic == topic]
+    assert [json.loads(s.value)["job_id"] for s in relayed] == ["B"]
+
+
 @pytest.mark.parametrize("handoff_hops", ["invalid", None, float("inf")])
 async def test_malformed_handoff_hops_are_capped_and_scoped(harness, handoff_hops):
     topic = harness.ctx.config.kafka.request_topic

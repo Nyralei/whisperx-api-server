@@ -487,7 +487,9 @@ async def consume_loop(
                                 paused_partitions,
                             )
                             if hops is not None:
-                                await asyncio.sleep(_handoff_delay_seconds(hops))
+                                await asyncio.wait(
+                                    {task}, timeout=_handoff_delay_seconds(hops)
+                                )
                 await task
             finally:
                 paused_for_job[0] = False

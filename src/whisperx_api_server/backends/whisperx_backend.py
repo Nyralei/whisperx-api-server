@@ -22,6 +22,7 @@ from .registry import (
     register_diarization_backend,
     register_transcription_backend,
 )
+from .whisperx_patches import install_fast_alignment
 from .whisperx_runtime import (
     acquire_align_model,
     acquire_diarize_pipeline,
@@ -458,6 +459,7 @@ def register_whisperx_backends() -> None:
     global _registered
     if _registered:
         return
+    install_fast_alignment()
     register_transcription_backend("whisperx", WhisperXTranscriptionBackend())
     register_alignment_backend("whisperx", WhisperXAlignmentBackend())
     register_diarization_backend("whisperx", WhisperXDiarizationBackend())

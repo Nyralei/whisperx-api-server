@@ -16,6 +16,8 @@ from whisperx.asr import FasterWhisperPipeline
 from whisperx_api_server.dependencies import get_config
 from whisperx_api_server.executors import await_to_completion, get_io_executor
 
+from .whisperx_patches import batch_silero, share_embedding_frames
+
 logger = logging.getLogger(__name__)
 
 
@@ -187,7 +189,7 @@ async def load_transcribe_pipeline(model_name: str) -> FasterWhisperPipeline:
     }
 
     def _create_pipeline():
-        return whisperx_transcribe.load_model(
+        pipeline = whisperx_transcribe.load_model(
             whisper_arch=model_name,
             device=inference_device,
             device_index=config.whisper.device_index,
@@ -202,6 +204,8 @@ async def load_transcribe_pipeline(model_name: str) -> FasterWhisperPipeline:
             threads=_resolve_ct2_threads(config.whisper.cpu_threads, inference_device),
             use_auth_token=config.hf_token,
         )
+        pipeline.vad_model = batch_silero(pipeline.vad_model)
+        return pipeline
 
     loop = asyncio.get_running_loop()
     if not config.whisper.cache:
@@ -327,11 +331,13 @@ async def load_diarize_pipeline(
 
     def _init_diarization():
         logger.info("Loading diarization pipeline: %s", model_name)
-        return whisperx_diarize.DiarizationPipeline(
+        pipeline = whisperx_diarize.DiarizationPipeline(
             model_name=model_name,
             token=config.hf_token,
             device=inference_device,
         )
+        share_embedding_frames(pipeline.model)
+        return pipeline
 
     loop = asyncio.get_running_loop()
     if not config.diarization.cache:
